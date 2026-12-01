@@ -1,3 +1,19 @@
+## 2026-11-10 — Bounded FootyStats Ingestion Proof
+**Decision:** Add a small authenticated, read-only FootyStats client and isolate
+its proof responses under run-versioned diagnostic directories. The client
+disables redirects and retries, preserves response envelopes and pagination
+metadata, and never writes canonical fixture or feature tables.
+
+**Alternatives considered:** Automatic pagination, endpoint fallbacks, retries,
+provider substitution, and treating missing xG as zero were rejected because
+the proof is limited to six requests and must distinguish account access from
+field semantics.
+
+**Rationale:** The account response verified the senior England Premier League
+season IDs and a complete-looking 2024/2025 page with xG fields, but HTTP 417
+blocked the next season request. The result is therefore evidence of partial
+endpoint access only, not uniform historical coverage or production readiness.
+
 # Design Justification Log
 
 This file records every significant design decision, the alternatives
