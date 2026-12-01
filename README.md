@@ -65,6 +65,29 @@ pytest --nbval-lax notebooks/
 ```
 Notebooks with non-deterministic or live-API cells should use `#NBVAL_SKIP` markers.
 
+## StrikerAPI Fixture Coverage Audit
+The audit runner replays saved `list_games` responses by default, writes a new
+timestamped output directory, and records input/output SHA-256 hashes. From the
+repository root:
+
+```bash
+.venv/bin/python scripts/audit_strikerapi_coverage.py \
+  --input-dir data/processed/probes/strikerapi_audit_20261124T063955Z
+```
+
+Live mode is separate and requests at most one documented next page for each
+target season (three `list_games` attempts, six credits). It never fetches match
+details or runs a backfill:
+
+```bash
+.venv/bin/python scripts/audit_strikerapi_coverage.py --live \
+  --input-dir data/processed/probes/strikerapi_audit_20261124T063955Z
+```
+
+Outputs are written under `data/processed/probes/strikerapi_audit_<timestamp>/`;
+the report identifies provisional queues, `manifest.json` hashes the final
+audit files, and `manifest.sha256` records the manifest digest.
+
 ## Configuration
 All hyperparameters live in `src/config/config.yaml` — never hardcode window lengths,
 weights, or other magic numbers in code. Load via:

@@ -1,3 +1,51 @@
+# Design Justification Log
+
+This file records every significant design decision, the alternatives
+considered, and the reasoning behind the final choice. Update this file
+whenever a new feature is added or an existing design changes.
+
+## 2026-12-01 — Reproducible StrikerAPI Pagination Audit
+**Decision:** Move inventory normalization, coverage classification,
+proof-detail reconciliation, disjoint queue creation, cost estimates, report
+generation, and hash manifests into tested audit functions. Offline replay
+reads the saved first pages and proof responses only; explicit live mode is
+limited to one next `list_games` page per target season.
+
+**Alternatives considered:** Re-running the first pages, retaining manual
+post-processing, following response metadata without a documented request
+contract, fetching additional pages beyond the approved limit, or running
+`get_game` backfill were rejected.
+
+**Rationale:** The official [StrikerAPI list_games documentation](https://strikerapi.com/docs/list-games)
+defines `offset` as the page request parameter, directs callers to use
+`next_offset`, caps `limit` at 200, and specifies newest-first ordering. The
+auditor repeats identical filters, stops after at most three authenticated
+next-page calls and six reserved credits, marks incomplete-season queues
+provisional, and records hashes so results can be reproduced without mutating
+the original evidence.
+
+## 2026-11-24 — StrikerAPI Fixture Coverage Audit
+**Decision:** Add an offline-first StrikerAPI coverage audit runner that reuses
+saved proof responses, creates run-versioned evidence, and permits fixture
+inventory requests only through an explicit live flag.
+
+**Alternatives considered:** Automatic pagination, `get_game` backfill,
+shot/event retrieval, provider migration, and model feature generation were
+rejected. The audit distinguishes fixture inventory from observed xG and does
+not infer full-season xG coverage. Saved inventory responses can be replayed
+without network access; each replay writes a new output directory and hashes
+the consumed evidence and final artifacts.
+
+**Rationale:** Live inventory responses returned 200 rows per target season
+with `next_offset=200`. The 398 historical candidates were a partial-inventory
+lower bound, and zero completed fixtures on the first current-season page
+meant discovery was incomplete rather than that no catch-up work existed.
+Pagination was initially withheld because its request semantics were
+unresolved; three first-page calls used only three of six allowed attempts and
+six of twelve allowed credits. The current runner follows the documented
+`offset`/`next_offset` contract, preserves page filters, and never executes a
+detail backfill.
+
 ## 2026-11-24 — Bounded StrikerAPI Ingestion Proof
 **Decision:** Add an isolated StrikerAPI REST client and probe runner for one
 bounded provider evaluation. The implementation separates transport from
@@ -30,12 +78,6 @@ field semantics.
 season IDs and a complete-looking 2024/2025 page with xG fields, but HTTP 417
 blocked the next season request. The result is therefore evidence of partial
 endpoint access only, not uniform historical coverage or production readiness.
-
-# Design Justification Log
-
-This file records every significant design decision, the alternatives
-considered, and the reasoning behind the final choice. Update this file
-whenever a new feature is added or an existing design changes.
 
 ## 2026-11-07 — Separately Versioned FBref-Only Task 5.3b Fallback
 **Decision:** Add `fbref_fallback_v1` as a non-production recent-match evaluation
