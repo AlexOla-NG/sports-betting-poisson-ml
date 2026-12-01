@@ -1,3 +1,20 @@
+## 2026-11-24 — Bounded StrikerAPI Ingestion Proof
+**Decision:** Add an isolated StrikerAPI REST client and probe runner for one
+bounded provider evaluation. The implementation separates transport from
+normalization, disables retries and redirects, reserves credit costs before
+attempts, and saves a run-versioned ledger and raw sanitized evidence.
+
+**Alternatives considered:** Full-season ingestion, provider migration,
+automatic pagination, shot/event fallback, and any upcoming forecast or model
+fit were rejected. Direct `get_game` team xG was sufficient for the three
+sample fixtures, so no shot endpoint was called.
+
+**Rationale:** StrikerAPI public terms permit personal, research, commercial,
+model-training, and internal-storage use, but prohibit standalone data
+redistribution and scraping outside the API/MCP interface. The proof remains
+isolated and does not establish complete seasonal coverage, point-in-time
+availability, source equivalence, or model/version provenance.
+
 ## 2026-11-10 — Bounded FootyStats Ingestion Proof
 **Decision:** Add a small authenticated, read-only FootyStats client and isolate
 its proof responses under run-versioned diagnostic directories. The client
