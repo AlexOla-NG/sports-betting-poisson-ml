@@ -142,3 +142,15 @@ def test_probe_failed_attempt_never_refunds_reserved_cost(tmp_path):
     ledger.fail(entry, TimeoutError("timeout"))
     assert ledger.estimated_usage == 5
     assert entry["attempt_status"] == "failed"
+
+
+def test_pilot_credit_guard_caps_get_game_reservations(tmp_path):
+    ledger = ProbeLedger(tmp_path, max_attempts=30, max_credits=150)
+    for game_id in range(30):
+        ledger.reserve("get_game", {"game_id": str(game_id)})
+
+    assert ledger.estimated_usage == 150
+    assert len(ledger.entries) == 30
+    assert ledger.can_reserve("get_game") is False
+    with pytest.raises(RuntimeError, match="budget exhausted"):
+        ledger.reserve("get_game", {"game_id": "31"})

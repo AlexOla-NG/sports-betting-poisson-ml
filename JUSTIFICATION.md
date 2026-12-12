@@ -4,6 +4,27 @@ This file records every significant design decision, the alternatives
 considered, and the reasoning behind the final choice. Update this file
 whenever a new feature is added or an existing design changes.
 
+## 2026-12-01 — Bounded StrikerAPI xG Consistency Pilot
+**Decision:** Add a replayable pilot runner that freezes a 30-fixture
+2025/2026 sample using seed `20261201` and proportional UTC-month
+stratification before making any request. The live phase is restricted to
+one `get_game` request per sample fixture, with pending ledger reservations,
+credit-header capture, and hard limits of 30 attempts and 150 credits.
+StrikerAPI team xG is mapped by team ID and compared with saved Understat xG
+only after date, controlled team names, venue, and both scores produce one
+unambiguous match.
+
+**Alternatives considered:** Full-queue detail backfill, unstratified or
+xG-informed sampling, pagination, schedule/events/shot-map endpoints,
+automatic retries, redirect following, and combining provider xG values were
+rejected.
+
+**Rationale:** This is a bounded consistency check, not a provider switch or
+training-data merge. The queue rows remain `NOT EXECUTION-READY` even when
+inventory completeness is final because inventory status is not authorization
+to run a detail backfill. Model provenance, xG cutoff, and whether historical
+values are recomputed remain unresolved and are recorded in the pilot report.
+
 ## 2026-12-01 — Reproducible StrikerAPI Pagination Audit
 **Decision:** Move inventory normalization, coverage classification,
 proof-detail reconciliation, disjoint queue creation, cost estimates, report

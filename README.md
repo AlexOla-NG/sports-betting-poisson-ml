@@ -88,6 +88,32 @@ Outputs are written under `data/processed/probes/strikerapi_audit_<timestamp>/`;
 the report identifies provisional queues, `manifest.json` hashes the final
 audit files, and `manifest.sha256` records the manifest digest.
 
+## StrikerAPI xG Consistency Pilot
+The offline `prepare` command selects 30 completed 2025/2026 queue fixtures
+using seed `20261201`, stratified proportionally by UTC calendar month. It
+persists the sample and selection metadata before any network call:
+
+```bash
+.venv/bin/python scripts/pilot_strikerapi_xg.py prepare
+```
+
+Only run `fetch` when an xG pilot is explicitly authorized. It reads the
+persisted sample once, calls `get_game` only, and caps the run at 30 attempts
+and 150 reserved credits (5 per call). It does not retry, follow redirects,
+call other endpoints, or run the backfill. The report matches each response to
+local Understat data by date, controlled team names, venue, and scores; it
+rejects ambiguous matches and keeps provider values separate:
+
+```bash
+.venv/bin/python scripts/pilot_strikerapi_xg.py fetch \
+  --run-dir data/processed/probes/<strikerapi_xg_pilot_run>
+```
+
+Each run directory preserves the frozen sample, per-attempt ledger, sanitized
+responses, credit headers, matched/rejected fixtures, report, and SHA-256
+manifest. Use the `analyze` command to rebuild the report and hashes offline
+without making further requests.
+
 ## Configuration
 All hyperparameters live in `src/config/config.yaml` — never hardcode window lengths,
 weights, or other magic numbers in code. Load via:
