@@ -52,3 +52,6 @@ models/
 .DS_Store
 Thumbs.db
 *.log
+
+# API Keys
+.env
