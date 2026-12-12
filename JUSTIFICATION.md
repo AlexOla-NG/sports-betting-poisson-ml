@@ -4,6 +4,41 @@ This file records every significant design decision, the alternatives
 considered, and the reasoning behind the final choice. Update this file
 whenever a new feature is added or an existing design changes.
 
+## 2026-12-12 — Bounded StrikerAPI Status and Market-Odds Probe
+**Decision:** Add a controlled probe using the existing StrikerAPI client and
+credit ledger. It verifies the frozen xG-pilot sample, makes no more than one
+`get_data_status` call and one BTTS `get_market_odds` call, and persists
+sanitized responses, credit headers, field inventory, report, and hashes.
+
+**Alternatives considered:** Re-fetching the saved sample, querying multiple
+markets, using `get_odds` in place of `get_market_odds`, retries, redirects,
+and extending the probe into backfill were rejected.
+
+**Rationale:** OpenAPI verifies costs of 1 credit for `get_data_status` and
+10 for `get_market_odds`, with a required `game_id` and one required market
+per market-odds call. The single live market is BTTS; full-match totals and
+other market coverage remain untested. The request cap is therefore explicit
+and report limitations are not inferred beyond the returned response.
+
+## 2026-12-12 — Offline StrikerAPI `get_game` Capability Inspection
+**Decision:** Add a read-only inspector for the 30 saved xG-pilot responses
+and three earlier proof responses. It verifies all response hashes against
+saved manifests before analysis, records per-response and aggregate field
+inventories, and writes odds, player-participation, and capability findings
+to a new timestamped output directory. It does not import the API client,
+read credentials, or make network requests.
+
+**Alternatives considered:** Re-fetching response data, treating absent fields
+as provider-wide proof, deriving undocumented meanings, or modifying source
+evidence were rejected.
+
+**Rationale:** The repository contains no saved tools/OpenAPI contract. The
+older proof's own manifest does not hash response files, but the later audit
+manifest records hashes for all three as inputs. The report therefore labels
+observed fields undocumented, distinguishes response capture time from odds
+quote time, and keeps post-match participation separate from point-in-time
+lineups and absences.
+
 ## 2026-12-01 — Bounded StrikerAPI xG Consistency Pilot
 **Decision:** Add a replayable pilot runner that freezes a 30-fixture
 2025/2026 sample using seed `20261201` and proportional UTC-month

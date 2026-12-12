@@ -35,6 +35,8 @@ TOOL_COST = {
     "get_events": 10,
     "get_shot_map": 10,
     "get_schedule": 2,
+    "get_data_status": 1,
+    "get_market_odds": 10,
 }
 
 

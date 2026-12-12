@@ -154,3 +154,10 @@ def test_pilot_credit_guard_caps_get_game_reservations(tmp_path):
     assert ledger.can_reserve("get_game") is False
     with pytest.raises(RuntimeError, match="budget exhausted"):
         ledger.reserve("get_game", {"game_id": "31"})
+
+
+def test_status_market_odds_documented_costs():
+    from scripts.probe_strikerapi import TOOL_COST
+
+    assert TOOL_COST["get_data_status"] == 1
+    assert TOOL_COST["get_market_odds"] == 10

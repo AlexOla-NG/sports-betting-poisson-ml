@@ -114,6 +114,38 @@ responses, credit headers, matched/rejected fixtures, report, and SHA-256
 manifest. Use the `analyze` command to rebuild the report and hashes offline
 without making further requests.
 
+## Offline StrikerAPI Response Inspection
+Inspect the saved xG-pilot and ingestion-proof `get_game` responses without
+network access or credentials:
+
+```bash
+.venv/bin/python scripts/inspect_strikerapi_get_game.py
+```
+
+The inspector verifies response hashes against saved manifests before reading
+payloads, then writes a new timestamped directory under
+`data/processed/probes/` with field, odds, availability, and findings reports.
+
+## Bounded StrikerAPI Status and Market-Odds Probe
+The probe verifies the frozen 30-fixture sample hash, then selects the lowest
+game ID among completed 2025/2026 sample fixtures. It makes at most one
+`get_data_status` request and one `get_market_odds` request (`market=btts`),
+with pending ledger reservations and a strict 2-attempt / 11-credit cap:
+
+```bash
+.venv/bin/python scripts/probe_strikerapi_status_market_odds.py
+```
+
+The run saves sanitized responses, per-call credit headers, a ledger, field
+inventory, findings, and SHA-256 manifests in a new directory under
+`data/processed/probes/`. It does not query other markets or perform a
+backfill. Rebuild the report from a saved run without network access:
+
+```bash
+.venv/bin/python scripts/probe_strikerapi_status_market_odds.py \
+  --rebuild-report data/processed/probes/<strikerapi_status_market_odds_run>
+```
+
 ## Configuration
 All hyperparameters live in `src/config/config.yaml` — never hardcode window lengths,
 weights, or other magic numbers in code. Load via:
