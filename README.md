@@ -146,6 +146,21 @@ backfill. Rebuild the report from a saved run without network access:
   --rebuild-report data/processed/probes/<strikerapi_status_market_odds_run>
 ```
 
+The same runner has a separate, explicitly selected line-at-time and ratings
+mode. It verifies the saved audit, 33 get_game responses, fixture, and earlier
+BTTS quote before loading credentials; then it makes at most one
+`get_line_at_time` and two `get_ratings` calls (3 attempts / 9 credits):
+
+```bash
+.venv/bin/python scripts/probe_strikerapi_status_market_odds.py --line-ratings
+```
+
+It requests a Pinnacle moneyline around 24 hours before kickoff and ratings
+for the day before and the day after that saved match. It writes a new probe
+directory with verified input hashes, response/header evidence, a persisted
+credit ledger, findings, and final output hashes. This is a one-fixture
+diagnostic, not a backfill or a general validation of date semantics.
+
 ## Configuration
 All hyperparameters live in `src/config/config.yaml` — never hardcode window lengths,
 weights, or other magic numbers in code. Load via:

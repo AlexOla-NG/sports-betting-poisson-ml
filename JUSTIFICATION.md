@@ -4,6 +4,25 @@ This file records every significant design decision, the alternatives
 considered, and the reasoning behind the final choice. Update this file
 whenever a new feature is added or an existing design changes.
 
+## 2026-12-12 — Bounded StrikerAPI Line-at-Time and Ratings Probe
+**Decision:** Extend the existing bounded probe runner with a separate
+`--line-ratings` mode. It verifies the saved coverage pages, 33 get_game
+responses, fixture, and earlier BTTS quote before loading credentials; then it
+allows one `get_line_at_time` and two `get_ratings` calls under a three-attempt,
+nine-credit cap. New evidence is written to a unique directory with input and
+output hashes.
+
+**Alternatives considered:** Re-fetching the fixture or prior market data,
+creating another HTTP client, running a backfill, or assuming that a date query
+has a within-day cutoff were rejected.
+
+**Rationale:** The OpenAPI contract documents the line-at-time and ratings
+costs as 5 and 2 credits, respectively. A one-day-before / one-day-after
+ratings comparison can provide evidence about this specific fixture while
+preserving the unresolved general semantics of `date` and `as_of`. The
+offline report also records the mismatch between the get_game shot-coverage
+contract and the saved payloads without inferring a cause.
+
 ## 2026-12-12 — Bounded StrikerAPI Status and Market-Odds Probe
 **Decision:** Add a controlled probe using the existing StrikerAPI client and
 credit ledger. It verifies the frozen xG-pilot sample, makes no more than one

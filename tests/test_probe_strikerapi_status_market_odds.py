@@ -7,7 +7,11 @@ import pytest
 import requests
 
 from scripts.probe_strikerapi import ProbeLedger
-from scripts.probe_strikerapi_status_market_odds import rebuild_report, run_probe
+from scripts.probe_strikerapi_status_market_odds import (
+    execute_line_ratings_requests,
+    rebuild_report,
+    run_probe,
+)
 
 
 def _write_sample(root: Path) -> Path:
@@ -99,6 +103,87 @@ def _market_response(used="10"):
     )
 
 
+def _line_at_time_response(used="5"):
+    return _response(
+        "get_line_at_time",
+        {"data": {
+            "game": {
+                "game_id": "740599",
+                "home": "Nottingham Forest",
+                "away": "Brentford",
+                "scheduled_start": "2025-08-17T13:00:00Z",
+            },
+            "market": "moneyline",
+            "label": "moneyline (home, draw, away)",
+            "requested_time": "2025-08-16T13:00:00.000Z",
+            "books": [{
+                "bookmaker": "pinnacle",
+                "at_time": {
+                    "captured_at": "2025-08-16T12:30:00Z",
+                    "minutes_before_time": 30,
+                    "line": None,
+                    "prices": {"home": 100, "draw": 250, "away": 300},
+                },
+                "closing": {
+                    "captured_at": "2025-08-17T12:00:00Z",
+                    "minutes_before_start": 60,
+                    "line": None,
+                    "prices": {"home": 110, "draw": 240, "away": 290},
+                },
+                "line_change": None,
+                "implied_probability_change": {},
+                "same_capture": False,
+            }],
+            "count": 1,
+        }},
+        used,
+        "297" if used == "5" else "296",
+    )
+
+
+def _ratings_response(as_of, used="2"):
+    return _response(
+        "get_ratings",
+        {"data": {
+            "as_of": as_of,
+            "ratings": [
+                {
+                    "rank": 1,
+                    "team_id": "393",
+                    "abbrev": "NFO",
+                    "name": "Nottingham Forest",
+                    "elo": 1500.0,
+                    "last_game": "2025-08-10",
+                },
+                {
+                    "rank": 2,
+                    "team_id": "337",
+                    "abbrev": "BRE",
+                    "name": "Brentford",
+                    "elo": 1500.0,
+                    "last_game": "2025-08-10",
+                },
+            ],
+            "count": 2,
+            "method": "test method",
+        }},
+        used,
+        "295" if as_of == "2025-08-16" else "293",
+    )
+
+
+def _line_ratings_context():
+    return {
+        "game_id": "740599",
+        "home_team": "Nottingham Forest",
+        "away_team": "Brentford",
+        "home_team_id": "393",
+        "away_team_id": "337",
+        "kickoff": "2025-08-17T13:00:00Z",
+        "selected_bookmaker": "pinnacle",
+    }
+
+
 def test_probe_is_bounded_records_pending_calls_and_hashes_outputs(tmp_path, monkeypatch):
     _write_sample(tmp_path)
     observed_calls = []
@@ -170,3 +255,155 @@ def test_market_odds_credit_guard_is_two_attempts_and_eleven_credits(tmp_path):
     assert ledger.can_reserve("get_data_status") is False
     with pytest.raises(RuntimeError, match="budget exhausted"):
         ledger.reserve("get_data_status", {"league": "soccer"})
+
+
+def test_line_and_ratings_calls_persist_reservations_before_each_attempt(tmp_path, monkeypatch):
+    observed_calls = []
+    output_dir = tmp_path / "line-ratings"
+    output_dir.mkdir()
+    ledger = ProbeLedger(output_dir, max_attempts=3, max_credits=9)
+    ledger.persist()
+
+    class FakeClient:
+        def call(self, tool, body):
+            saved_ledger = json.loads(
+                (output_dir / "ledger.json").read_text(encoding="utf-8")
+            )
+            assert saved_ledger["entries"][-1]["attempt_status"] == "pending"
+            observed_calls.append((tool, body))
+            if tool == "get_line_at_time":
+                return _line_at_time_response()
+            return _ratings_response(body["date"])
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Mocked probe tests must not make network requests")
+
+    monkeypatch.setattr(requests.sessions.Session, "request", forbidden)
+    responses, halt_reason = execute_line_ratings_requests(
+        output_dir, FakeClient(), _line_ratings_context(), ledger
+    )
+
+    assert halt_reason is None
+    assert [tool for tool, _ in observed_calls] == [
+        "get_line_at_time", "get_ratings", "get_ratings"
+    ]
+    assert observed_calls[0][1] == {
+        "game_id": "740599",
+        "market": "moneyline",
+        "at": "2025-08-16T13:00:00Z",
+        "bookmaker": "pinnacle",
+        "league": "soccer",
+    }
+    assert observed_calls[1][1] == {
+        "date": "2025-08-16", "league": "soccer", "limit": 50
+    }
+    assert observed_calls[2][1] == {
+        "date": "2025-08-18", "league": "soccer", "limit": 50
+    }
+    assert set(responses) == {
+        "get_line_at_time:1", "get_ratings:2", "get_ratings:3"
+    }
+    saved_ledger = json.loads((output_dir / "ledger.json").read_text(encoding="utf-8"))
+    assert saved_ledger["max_attempts"] == 3
+    assert saved_ledger["max_credits"] == 9
+    assert saved_ledger["conservative_estimated_usage"] == 9
+    assert [entry["attempt_status"] for entry in saved_ledger["entries"]] == [
+        "completed", "completed", "completed"
+    ]
+    for sequence, tool in enumerate(
+        ("get_line_at_time", "get_ratings", "get_ratings"), start=1
+    ):
+        headers = json.loads(
+            (output_dir / f"{sequence:02d}_{tool}_headers.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        assert headers["x-credits-used"] in {"5", "2"}
+        assert headers["x-credits-remaining"] is not None
+
+
+def test_line_ratings_credit_guard_stops_before_exceeding_budget(tmp_path):
+    output_dir = tmp_path / "guarded"
+    output_dir.mkdir()
+    ledger = ProbeLedger(output_dir, max_attempts=3, max_credits=8)
+    ledger.persist()
+    calls = []
+
+    class FakeClient:
+        def call(self, tool, body):
+            calls.append(tool)
+            if tool == "get_line_at_time":
+                return _line_at_time_response()
+            return _ratings_response(body["date"])
+
+    _, halt_reason = execute_line_ratings_requests(
+        output_dir, FakeClient(), _line_ratings_context(), ledger
+    )
+
+    assert calls == ["get_line_at_time", "get_ratings"]
+    assert halt_reason is not None and "budget exhausted" in halt_reason
+    assert ledger.estimated_usage == 7
+    assert len(ledger.entries) == 2
+
+
+def test_line_ratings_continuation_does_not_repeat_saved_line_call(tmp_path):
+    output_dir = tmp_path / "continued"
+    output_dir.mkdir()
+    ledger = ProbeLedger(output_dir, max_attempts=3, max_credits=9)
+    ledger.entries = [{
+        "sequence": 1,
+        "tool": "get_line_at_time",
+        "body": {"game_id": "740599", "market": "moneyline", "at": "2025-08-16T13:00:00Z"},
+        "documented_cost": 5,
+        "attempt_status": "completed",
+        "reported_credits_used": "5",
+        "reported_credits_remaining": "297",
+    }]
+    ledger.estimated_usage = 5
+    ledger.persist()
+    calls = []
+
+    class FakeClient:
+        def call(self, tool, body):
+            calls.append((tool, body))
+            return _ratings_response(body["date"])
+
+    first_response = _line_at_time_response().payload["data"]
+    responses, halt_reason = execute_line_ratings_requests(
+        output_dir,
+        FakeClient(),
+        _line_ratings_context(),
+        ledger,
+        {"get_line_at_time:1": first_response},
+    )
+
+    assert halt_reason is None
+    assert [tool for tool, _ in calls] == ["get_ratings", "get_ratings"]
+    assert set(responses) == {
+        "get_line_at_time:1", "get_ratings:2", "get_ratings:3"
+    }
+    assert ledger.estimated_usage == 9
+    assert len(ledger.entries) == 3
+
+
+def test_line_ratings_stops_on_unexpected_reported_cost(tmp_path):
+    output_dir = tmp_path / "unexpected-cost"
+    output_dir.mkdir()
+    ledger = ProbeLedger(output_dir, max_attempts=3, max_credits=9)
+    ledger.persist()
+    calls = []
+
+    class UnexpectedCostClient:
+        def call(self, tool, body):
+            calls.append(tool)
+            response = _line_at_time_response(used="6")
+            response.credits_remaining = "296"
+            return response
+
+    _, halt_reason = execute_line_ratings_requests(
+        output_dir, UnexpectedCostClient(), _line_ratings_context(), ledger
+    )
+
+    assert calls == ["get_line_at_time"]
+    assert halt_reason is not None and "unexpected X-Credits-Used" in halt_reason
+    assert ledger.entries[0]["reported_credits_used"] == "6"

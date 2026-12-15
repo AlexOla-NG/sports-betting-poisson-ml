@@ -37,6 +37,8 @@ TOOL_COST = {
     "get_schedule": 2,
     "get_data_status": 1,
     "get_market_odds": 10,
+    "get_line_at_time": 5,
+    "get_ratings": 2,
 }
 
 
